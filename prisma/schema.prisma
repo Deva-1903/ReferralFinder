@@ -1,0 +1,409 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── AUTH ───────────────────────────────────────────────────────────
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts       Account[]
+  sessions       Session[]
+  studentProfile StudentProfile?
+  resumeBases    ResumeBase[]
+  experienceItems ExperienceItem[]
+  projectItems   ProjectItem[]
+  educationItems EducationItem[]
+  jobs           Job[]
+  contacts       Contact[]
+  answerBanks    AnswerBank[]
+  watchlists     CompanyWatchlist[]
+  tailoredResumes TailoredResume[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ─── STUDENT PROFILE ────────────────────────────────────────────────
+model StudentProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school                String   @default("")
+  graduationDate        DateTime?
+  degreeLevel           String   @default("") // BS, MS, PhD
+  workAuthStatus        String   @default("") // F-1 CPT, F-1 OPT, H-1B, GC, Citizen, etc.
+  workAuthStart         DateTime?
+  workAuthEnd           DateTime?
+  sponsorshipRequired   String   @default("Yes") // Yes, No, Maybe
+  preferredLocations    String   @default("[]") // JSON array
+  preferredRoles        String   @default("[]") // JSON array
+  seekingType           String   @default("full_time") // internship, full_time, both
+  constraints           String   @default("[]") // JSON array of constraint strings
+  highlights            String   @default("") // resume/profile highlights text
+  skills                String   @default("[]") // JSON array
+  projects              String   @default("[]") // JSON array of project descriptions
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+// ─── RESUME ─────────────────────────────────────────────────────────
+model ResumeBase {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @default("Default Resume")
+  content   String   // full resume text
+  bullets   String   @default("[]") // JSON array of bullet objects {section, text}
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  versions ResumeVersion[]
+}
+
+model ResumeVersion {
+  id           String   @id @default(cuid())
+  resumeBaseId String
+  resumeBase   ResumeBase @relation(fields: [resumeBaseId], references: [id], onDelete: Cascade)
+  jobId        String
+  job          Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  tailoredBullets String @default("[]") // JSON array of {original, tailored, source}
+  keywords     String   @default("[]") // matched keywords
+  missingKeywords String @default("[]") // missing must-haves
+  matchScore   Int      @default(0) // 0-100
+  docxUrl      String?  // optional stored file path
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ─── EXPERIENCE POOL ─────────────────────────────────────────────────
+model ExperienceItem {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company        String
+  role           String
+  location       String   @default("")
+  startDate      String   @default("")   // "Jan 2024"
+  endDate        String   @default("")   // "Present"
+  bullets        String   @default("[]") // JSON array of bullet strings
+  order          Int      @default(0)
+  sourceResumeId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ProjectItem {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  description    String   @default("")
+  techStack      String   @default("[]") // JSON array
+  bullets        String   @default("[]") // JSON array
+  url            String?
+  order          Int      @default(0)
+  sourceResumeId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model EducationItem {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school         String
+  degree         String
+  field          String   @default("")
+  gpa            String?
+  startDate      String   @default("")
+  endDate        String   @default("")
+  highlights     String   @default("[]") // JSON array (honors, coursework, etc.)
+  order          Int      @default(0)
+  sourceResumeId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ─── TAILORED RESUME (per job) ───────────────────────────────────────
+model TailoredResume {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId              String
+  job                Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  selectedExperience String   @default("[]") // JSON array of ExperienceItem IDs
+  selectedProjects   String   @default("[]") // JSON array of ProjectItem IDs
+  selectedEducation  String   @default("[]") // JSON array of EducationItem IDs
+  selectedSkills     String   @default("[]") // JSON array of skill strings
+  tailoredBullets    String   @default("{}") // JSON: {expId: [tailored bullets], projId: [tailored bullets]}
+  latexSource        String   @default("")   // Full LaTeX source code
+  headerName         String   @default("")
+  headerContact      String   @default("")   // email | phone | linkedin | github
+  aiReasoning        String   @default("")   // Why these items were selected
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([userId, jobId])
+  @@index([userId])
+}
+
+// ─── COMPANY + SPONSORSHIP ──────────────────────────────────────────
+model Company {
+  id              String   @id @default(cuid())
+  name            String
+  normalizedName  String   @unique
+  domain          String?
+  careersUrl      String?
+  greenhouseId    String?
+  leverId         String?
+  sponsorshipSummary String @default("{}") // JSON: {totalPetitions, yearRange, likelihood}
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sponsorshipEvidence SponsorshipEvidence[]
+  jobs                Job[]
+  watchlists          CompanyWatchlist[]
+}
+
+model SponsorshipEvidence {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  year      Int
+  count     Int      @default(0) // number of petitions that year
+  jobFamily String   @default("") // normalized job family
+  source    String   @default("lca_data") // lca_data, user_report, etc.
+  createdAt DateTime @default(now())
+
+  @@unique([companyId, year, jobFamily, source])
+}
+
+model CompanyWatchlist {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  active    Boolean  @default(true)
+  lastCheckedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, companyId])
+}
+
+// ─── JOB ────────────────────────────────────────────────────────────
+model Job {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId        String?
+  company          Company? @relation(fields: [companyId], references: [id])
+  source           String   @default("manual") // manual, greenhouse, lever
+  url              String
+  rawText          String
+  companyName      String   @default("")
+  role             String   @default("")
+  seniority        String   @default("")
+  location         String   @default("")
+  keywords         String   @default("[]") // JSON array
+  mustHaves        String   @default("[]") // JSON array
+  teamKeywords     String   @default("[]") // JSON array
+  niceToHaves      String   @default("[]") // JSON array
+
+  // Sponsorship analysis
+  sponsorshipLikelihood Int    @default(-1) // 0-100, -1 = not analyzed
+  sponsorshipConfidence String @default("LOW") // LOW, MED, HIGH
+  sponsorshipReasons    String @default("[]") // JSON array of reason strings
+  sponsorshipEvidence   String @default("[]") // JSON array
+
+  // Triage scores
+  fitScore          Int @default(0) // 0-100
+  referralScore     Int @default(0) // 0-100
+  overallScore      Int @default(0) // 0-100 composite
+  scoreReasons      String @default("[]") // JSON array
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  referrers       Referrer[]
+  application     Application?
+  resumeVersions  ResumeVersion[]
+  jobPack         JobPack?
+  tailoredResumes TailoredResume[]
+}
+
+// ─── APPLICATION ────────────────────────────────────────────────────
+model Application {
+  id        String   @id @default(cuid())
+  jobId     String   @unique
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  status    String   @default("not_started") // not_started, resume_ready, applied, oa, interview, offer, rejected
+  appliedAt DateTime?
+  links     String   @default("[]") // JSON array of link strings
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── CONTACTS ───────────────────────────────────────────────────────
+model Contact {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName   String   @default("")
+  lastName    String   @default("")
+  fullName    String   @default("")
+  title       String   @default("")
+  company     String   @default("")
+  normalizedCompany String @default("")
+  email       String?
+  linkedinUrl String?
+  notes       String   @default("")
+  tags        String   @default("[]") // JSON array
+  source      String   @default("manual") // linkedin_csv, manual, google_contacts, company_csv
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  referrers   Referrer[]
+
+  @@index([userId, normalizedCompany])
+}
+
+// ─── REFERRER ───────────────────────────────────────────────────────
+model Referrer {
+  id            String    @id @default(cuid())
+  jobId         String
+  job           Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  contactId     String?
+  contact       Contact?  @relation(fields: [contactId], references: [id])
+  profileUrl    String
+  firstName     String    @default("")
+  lastName      String    @default("")
+  roleTitle     String    @default("")
+  company       String    @default("")
+  category      String    @default("other") // recruiter | hiring_manager | same_team | adjacent_team | alumni | other
+  rankScore     Int       @default(0)
+  badges        String    @default("[]") // JSON array
+  status        String    @default("not_contacted") // not_contacted | requested | accepted | replied | referred | rejected
+  lastContactAt DateTime?
+  reminderAt    DateTime?
+  notes         String    @default("")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  outreachMessages OutreachMessage[]
+}
+
+// ─── OUTREACH MESSAGE ───────────────────────────────────────────────
+model OutreachMessage {
+  id         String   @id @default(cuid())
+  referrerId String
+  referrer   Referrer @relation(fields: [referrerId], references: [id], onDelete: Cascade)
+  type       String // connection_request | after_accept | follow_up | cold_email
+  subject    String   @default("") // for cold_email
+  content    String
+  isEdited   Boolean  @default(false)
+  cringeFlags String  @default("[]") // JSON array of warning strings
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ─── ANSWER BANK ────────────────────────────────────────────────────
+model AnswerBank {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String // work_auth | why_company | why_role | project_story | custom
+  label     String   @default("")
+  content   String
+  variants  String   @default("[]") // JSON array of variant strings
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── JOB PACK ───────────────────────────────────────────────────────
+model JobPack {
+  id             String   @id @default(cuid())
+  jobId          String   @unique
+  job            Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  resumeReady    Boolean  @default(false)
+  answersReady   Boolean  @default(false)
+  outreachReady  Boolean  @default(false)
+  atsKeywords    String   @default("[]") // JSON: top 15 keywords
+  atsMissing     String   @default("[]") // missing must-haves
+  atsNiceToHave  String   @default("[]")
+  atsRiskFlags   String   @default("[]")
+  atsMatchScore  Int      @default(0)
+  generatedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// ─── REMINDER ───────────────────────────────────────────────────────
+model ReminderTask {
+  id          String    @id @default(cuid())
+  userId      String
+  type        String // referrer_followup | application_check | watchlist_check
+  entityId    String // referrer or job id
+  entityType  String // referrer | job
+  dueAt       DateTime
+  completedAt DateTime?
+  notes       String    @default("")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId, dueAt])
+  @@index([entityId, entityType])
+}
